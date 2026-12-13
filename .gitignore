@@ -1,0 +1,15 @@
+.venv
+.venv-clean/
+.venv-backup/
+.venv-desktop-backup/
+__pycache__/
+*.py[cod]
+
+.DS_Store
+*.zip
+HELP_LOG.md
+fixed_income_dashboard/
+fixed_income_dashboard 2/
+.env
+.env.*
+.streamlit/secrets.toml
