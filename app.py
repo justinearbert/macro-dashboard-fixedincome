@@ -10,14 +10,13 @@ import logging
 from pathlib import Path
 import subprocess
 import sys
-from urllib.parse import urlencode
-from urllib.request import Request, urlopen
 
 import numpy as np
 import pandas as pd
 import plotly.graph_objects as go
 import streamlit as st
 
+from fred_feed import OECD_SYMBOLS, download_fred
 import market_terminal as terminal
 from structured_products import CallableNote, cms_coupon, price_note
 
@@ -67,7 +66,6 @@ FLAGS = dict(zip(("USD", *FX), (
     "🇺🇸 USD", "🇪🇺 EUR", "🇬🇧 GBP", "🇯🇵 JPY",
     "🇨🇭 CHF", "🇨🇦 CAD", "🇦🇺 AUD", "🇳🇿 NZD",
 )))
-TIMEOUT = 6
 LOGGER = logging.getLogger(__name__)
 
 STYLE = """
@@ -290,24 +288,6 @@ def download_yahoo(symbols, period="2y", start=None, adjusted=False,
 yahoo = st.cache_data(ttl=900, max_entries=32, show_spinner=False)(download_yahoo)
 
 
-def download_fred(symbols, start):
-    query = urlencode({"id": ",".join(symbols), "cosd": start.date().isoformat()})
-    url = f"https://fred.stlouisfed.org/graph/fredgraph.csv?{query}"
-    req = Request(url, headers={"User-Agent": "Mozilla/5.0"})
-    try:
-        with urlopen(req, timeout=max(TIMEOUT, 10)) as response:
-            data = pd.read_csv(BytesIO(response.read()))
-        if data.empty:
-            return pd.DataFrame(columns=symbols, dtype=float)
-        dates = pd.to_datetime(data.pop(data.columns[0]), errors="raise")
-        data.index = dates
-        data = data.reindex(columns=symbols).apply(pd.to_numeric, errors="coerce")
-        return data.loc[data.index >= start].sort_index()
-    except (OSError, ValueError, KeyError, IndexError):
-        LOGGER.exception("FRED series request failed: %s", symbols)
-        return pd.DataFrame(columns=symbols, dtype=float)
-
-
 @st.cache_data(ttl=900, max_entries=1, show_spinner=False)
 def market_snapshot():
     start = date.today() - pd.DateOffset(years=2)
@@ -337,7 +317,7 @@ def load_yields():
     if not data.empty:
         data = data.loc[date.today() - pd.DateOffset(years=1):].sort_index()
     if data.dropna(how="all").empty:
-        st.warning("FRED Treasury yields are unavailable. Use Refresh data to retry.")
+        st.warning("Treasury yields are unavailable. Use Refresh market data to retry.")
     return data
 
 
@@ -490,7 +470,7 @@ def overview():
          fmt(daily_bp(yields[tenor]), "+.1f", suffix=" bp"))
         for tenor in YIELDS.values()
     ])
-    st.caption(f"FRED constant-maturity yields · {date_range(yields)}. The cards show the latest yield and its change from the preceding observation.")
+    st.caption(f"Constant-maturity yields (FRED or U.S. Treasury) · {date_range(yields)}. The cards show the latest yield and its change from the preceding observation.")
     a, b = st.columns(2)
     with a:
         line(index.to_frame("S&P 500"), "S&P 500 daily close", "Index points")
@@ -588,7 +568,7 @@ def curve():
     })
     line(slope, "Treasury curve spreads", "Spread (bp)")
     st.caption(
-        "Source FRED DGS2, DGS5, DGS10 and DGS30. The month comparisons use "
+        "Sources: FRED DGS2, DGS5, DGS10 and DGS30 or U.S. Treasury. The month comparisons use "
         "the last complete curve on or before each calendar-month offset. Each spread "
         "subtracts the shorter yield from the longer yield. The curve shows yields by "
         "maturity and the bars subtract the selected baseline from the latest curve."
@@ -742,7 +722,7 @@ def bond_pricer(face, coupon, ytm):
 
 @st.cache_data(ttl=900, show_spinner=False)
 def load_sovereign_spread():
-    france, germany = "IRLTLT01FRM156N", "IRLTLT01DEM156N"
+    france, germany = OECD_SYMBOLS["FRA"], OECD_SYMBOLS["DEU"]
     start = date.today() - pd.DateOffset(years=5)
     yields = download_fred((france, germany), start)
     return ((yields[france] - yields[germany]) * 100).rename("Spread (bp)")
@@ -753,7 +733,7 @@ def sovereign_spreads():
     spread = load_sovereign_spread()
     common = spread.dropna()
     if common.empty:
-        st.warning("No common monthly observations from FRED. Use Refresh data to retry.")
+        st.warning("No common monthly OECD observations are available. Use Refresh market data to retry.")
         return
 
     from matplotlib.figure import Figure
@@ -779,7 +759,7 @@ def sovereign_spreads():
         "using common monthly OECD observations over the past five years. "
         "A wider spread means French yields rose relative to German yields. "
         "Sources: [France](https://fred.stlouisfed.org/series/IRLTLT01FRM156N) and "
-        "[Germany](https://fred.stlouisfed.org/series/IRLTLT01DEM156N), via FRED."
+        "[Germany](https://fred.stlouisfed.org/series/IRLTLT01DEM156N), via FRED or [OECD directly](https://data-explorer.oecd.org/)."
     )
 
 
@@ -1268,9 +1248,9 @@ def macro_regimes(data):
         elif not history.empty:
             column.caption(f"{history.index[-1]:%d %b %Y} · Insufficient period history")
         else:
-            column.caption("FRED data unavailable")
+            column.caption("Data unavailable")
     st.caption(
-        "Source FRED. The window ends at each series’ latest observation. "
+        "Sources: FRED and U.S. Treasury (yield fallback). The window ends at each series’ latest observation. "
         "Historical performance by regime requires dated macro releases and asset histories."
     )
 
@@ -1498,6 +1478,7 @@ def main():
         if st.button("Refresh market data"):
             yahoo.clear()
             market_snapshot.clear()
+            load_sovereign_spread.clear()
         st.caption("Yahoo Finance · FRED")
     st.title(title)
     st.html('<p class="desk-subtitle">Global Macro Intelligence, Rates Analytics &amp; Structured Products Pricing</p>')

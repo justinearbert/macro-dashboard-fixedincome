@@ -19,16 +19,16 @@ class Instrument:
 
 GROUPS = {
     "Government yields": (
-        Instrument("US 3M", "DGS3MO", "FRED", "%", "yield"),
-        Instrument("US 2Y", "DGS2", "FRED", "%", "yield"),
-        Instrument("US 5Y", "DGS5", "FRED", "%", "yield"),
-        Instrument("US 10Y", "DGS10", "FRED", "%", "yield"),
-        Instrument("US 30Y", "DGS30", "FRED", "%", "yield"),
+        Instrument("US 3M", "DGS3MO", "FRED / U.S. Treasury", "%", "yield"),
+        Instrument("US 2Y", "DGS2", "FRED / U.S. Treasury", "%", "yield"),
+        Instrument("US 5Y", "DGS5", "FRED / U.S. Treasury", "%", "yield"),
+        Instrument("US 10Y", "DGS10", "FRED / U.S. Treasury", "%", "yield"),
+        Instrument("US 30Y", "DGS30", "FRED / U.S. Treasury", "%", "yield"),
     ),
     "Curve spreads": (
-        Instrument("US 2s10s", "DGS10 − DGS2", "FRED", "bp", "spread"),
-        Instrument("US 5s30s", "DGS30 − DGS5", "FRED", "bp", "spread"),
-        Instrument("US 3m10y", "DGS10 − DGS3MO", "FRED", "bp", "spread"),
+        Instrument("US 2s10s", "DGS10 − DGS2", "FRED / U.S. Treasury", "bp", "spread"),
+        Instrument("US 5s30s", "DGS30 − DGS5", "FRED / U.S. Treasury", "bp", "spread"),
+        Instrument("US 3m10y", "DGS10 − DGS3MO", "FRED / U.S. Treasury", "bp", "spread"),
     ),
     "Treasury futures & bond ETFs": (
         Instrument("US 2Y futures", "ZT=F", "Yahoo Finance", "points", "futures"),
